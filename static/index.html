@@ -72,6 +72,7 @@
         <div id="saved-list" class="findings"></div>
         <article id="saved-detail" hidden>
           <div class="image-toolbar"><div><h2 id="saved-title"></h2><p id="saved-info"></p></div><label>Layer<select id="result-layer"></select></label></div>
+          <img id="saved-screen" class="screen-plate" alt="Saved ordered screen plate" hidden>
           <div class="image-stage result-image"><img id="saved-image" alt="Saved measurement result"></div>
           <div id="saved-stats"></div>
           <div id="saved-data"></div>
@@ -118,9 +119,10 @@
       <label id="saved-original-field" class="field" hidden><span id="saved-original-label">Saved measurement</span><select id="saved-original"></select></label>
       <div id="control-patches" hidden></div>
       <details><summary>Additional parameters</summary><label>Advanced options (JSON)<textarea id="advanced" rows="4" placeholder="{}"></textarea></label></details>
+      <div id="screen-order-picker" class="screen-picker" hidden></div>
       <div class="tool-actions"><button id="preview" disabled>Preview</button><button id="save" class="primary" disabled>Save finding</button></div>
       <p id="notice" aria-live="polite"></p>
-      <section id="analysis-result" hidden><h3 id="analysis-title">Measurement</h3><div id="analysis-stats"></div><div id="analysis-details"></div></section>
+      <section id="analysis-result" hidden><h3 id="analysis-title">Measurement</h3><div id="analysis-stats"></div><div id="analysis-details"></div><img id="analysis-screen" class="screen-plate" alt="Ordered screen plate" hidden></section>
     </aside>
   </main>
 

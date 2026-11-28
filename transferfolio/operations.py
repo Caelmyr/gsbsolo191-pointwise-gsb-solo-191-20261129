@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import colour, colour_change, cover, contours, inlets, lineaments, ink_transfer, print_stock, mosaic, patch_grid, native_check, objects, optical_quality, quality, reflectance, registration, render, routes, scale, texture, transects
+from . import colour, colour_change, cover, contours, halftone, inlets, lineaments, ink_transfer, print_stock, mosaic, patch_grid, native_check, objects, optical_quality, quality, reflectance, registration, render, routes, scale, texture, transects
 from .store import hash_data, json_text
 from .values import InputError, mapping, record_id, sequence
 
@@ -49,6 +49,10 @@ TOOLS = OrderedDict([
                                {"cell_px":14}, "selection", "Lab lightness")),
     ("paper-change", Operation("Paired transfer paper change", "Transfer paper", 2, 2, "polygon", print_stock.paper_change,
                                 {"paper_change_limit":.09}, "selection", "linear light difference")),
+    ("screen-ledger", Operation("Transfer paper screen ledger", "Transfer paper", 3, 3, "line", halftone.screen_ledger,
+                                {"screen_red_gap":55,"worksheet_label":"Ordered 2x3 screen"}, None, "ink stage")),
+    ("screen-repeat", Operation("Transfer paper screen repeat", "Transfer paper", 1, 1, "line", halftone.screen_repeat,
+                                {"query_first":1,"query_second":5}, None, "ink stage")),
     ("transect", Operation("Cross-boundary profile", "Inspection scan", 1, 1, "line", transects.transect,
                           {"spacing_mm": .012, "half_width_mm": .024, "blue_trace_threshold": .02, "min_change": .019}, "edge", "relative cue")),
     ("boundary-compare", Operation("Compare boundary transects", "Inspection scan", 2, 2, "line", transects.boundary_difference,
@@ -155,9 +159,15 @@ def compute(store, workspace_id, operation, capture_ids, parameters):
     options = dict(tool.defaults)
     options.update(mapping(parameters, "Measurement parameters"))
     if tool.maximum > 2:
-        report, arrays = tool.handler(frames, options)
+        outcome = tool.handler(frames, options)
     else:
-        report, arrays = tool.handler(*frames, options)
+        outcome = tool.handler(*frames, options)
+    # Screen operations also return named non-numeric artifacts rendered as PNGs.
+    artifacts = {}
+    if len(outcome) == 3:
+        report, arrays, artifacts = outcome
+    else:
+        report, arrays = outcome
     if np.asarray(arrays["main"]).shape != frames[0].shape:
         raise RuntimeError("An operation returned a plane outside its reference coordinate grid.")
     report["unit"] = tool.unit
@@ -167,7 +177,7 @@ def compute(store, workspace_id, operation, capture_ids, parameters):
         for handle in handles
     ]
     report["captures"] = source
-    return handles, options, report, arrays
+    return handles, options, report, arrays, artifacts
 
 
 def compare_planes(expected, current):
@@ -195,7 +205,7 @@ def compare_planes(expected, current):
 def reproduce(store, result):
     store.verify_result_sources(result)
     expected = store.load_result_arrays(result)
-    _, _, report, arrays = compute(store, result.workspace_id, result.operation, result.captures, result.params)
+    _, _, report, arrays, _ = compute(store, result.workspace_id, result.operation, result.captures, result.params)
     normalized = {
         key: np.asarray(value, dtype=expected[key].dtype) if key in expected else value for key, value in arrays.items()
     }

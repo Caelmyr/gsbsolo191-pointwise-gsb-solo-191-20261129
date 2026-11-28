@@ -11,6 +11,16 @@ WIDTH, HEIGHT = 466, 288
 TRAINING_SOURCE = "transferfolio-register-t11-v1"
 TRAINING_LABEL = "T-11 · Pigment registers and press receipts"
 
+# 2x3 ordered red-ink screen demo register.
+SCREEN_COLUMNS = (150, 233, 316)
+SCREEN_ROWS = (104, 188)
+SCREEN_CENTERS = [(x, y) for y in SCREEN_ROWS for x in SCREEN_COLUMNS]
+SCREEN_RED = (201, 47, 43)
+SCREEN_PAPER = (236, 231, 214)
+SCREEN_UNMEASURED = (148, 156, 163)
+# Saved inking order fitting the hand-corrected stages (one of six tied candidates).
+SCREEN_ORDER = (2, 1, 5, 6, 3, 4)
+
 
 def register_photo(index):
     y, x = np.indices((HEIGHT, WIDTH))
@@ -41,6 +51,71 @@ def register_photo(index):
     return np.asarray(result)
 
 
+def screen_photo(stage_index, observed, unmeasured_sites, label):
+    """One hand-corrected red ink tone sample on the shared 2x3 screen register."""
+    y, x = np.indices((HEIGHT, WIDTH))
+    chart = np.full((HEIGHT, WIDTH, 3), [52, 58, 55], dtype=float)
+    sheet = (x >= 58) & (x <= 408) & (y >= 48) & (y <= 246)
+    grain = 1.8 * np.sin(x / 11) + 2.4 * np.cos((x + y) / 19)
+    chart[sheet] = [214, 210, 196]
+    chart[sheet] += grain[sheet, None]
+    valid = np.ones((HEIGHT, WIDTH), dtype=bool)
+    for index, (cx, cy) in enumerate(SCREEN_CENTERS, start=1):
+        box = (abs(x - cx) <= 11) & (abs(y - cy) <= 9)
+        chart[box] = SCREEN_RED if observed[index - 1] else SCREEN_PAPER
+        if index in unmeasured_sites:
+            chart[box] = SCREEN_UNMEASURED
+            valid[box] = False
+    result = Image.fromarray(np.rint(chart.clip(0, 255)).astype(np.uint8))
+    draw = ImageDraw.Draw(result)
+    draw.text((74, 58), "T-11 / RED INK SCREEN · " + label, fill=(62, 66, 56))
+    for index, (cx, cy) in enumerate(SCREEN_CENTERS, start=1):
+        draw.text((cx - 4, cy + 12), str(index), fill=(62, 66, 56))
+    return np.asarray(result), valid
+
+
+def screen_frames(when):
+    # Hand-corrected originals: stages 1-3, with one unmeasured cell each.
+    # The three observed red sets admit exactly six zero-error inking orders,
+    # so the inspector must choose the actual screen from the tied candidates.
+    plans = (
+        (1, (False, True, False, False, False, False), {4}),
+        (2, (True, True, False, False, True, False), {5}),
+        (3, (True, True, False, False, True, False), {6}),
+    )
+    frames = []
+    for offset, (stage, observed, gaps) in enumerate(plans):
+        label = f"STAGE {stage} ORIGINAL"
+        photo, valid = screen_photo(stage, observed, gaps, label)
+        scene = Scene.read({
+            "name": f"T-11 · Red ink tone sample stage {stage}",
+            "captured_at": (when + timedelta(minutes=24 + offset * 5)).isoformat(),
+            "orientation": "upright", "light_mode": "reflected",
+            "instrument": "T-11 registered pigment camera",
+            "specimen_kind": "transfer-paper", "specimen_part": "paper-patch",
+            "mm_per_pixel": .1,
+            "notes": "Hand-corrected red ink tone sample on the shared ordered screen register.",
+        }, synthetic=True)
+        frames.append(Frame(photo, valid, scene))
+
+    # Test-print repeat: same-direction tone strip, six observed sites.
+    # The first two sites of the saved order are inked; the photo must itself
+    # exclude the reverse ordering for the queried pair (sites 1 and 5).
+    repeat_observed = tuple(site in SCREEN_ORDER[:2] for site in range(1, 7))
+    photo, valid = screen_photo(2, repeat_observed, set(), "TEST PRINT REPEAT")
+    scene = Scene.read({
+        "name": "T-11 · Screen test-print repeat",
+        "captured_at": (when + timedelta(minutes=42)).isoformat(),
+        "orientation": "upright", "light_mode": "reflected",
+        "instrument": "T-11 registered pigment camera",
+        "specimen_kind": "print-receipt", "specimen_part": "paper-patch",
+        "mm_per_pixel": .1,
+        "notes": "Independent test-print plate for checking the saved inking order.",
+    }, synthetic=True)
+    frames.append(Frame(photo, valid, scene))
+    return frames
+
+
 def survey_frames():
     when = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc)
     labels = ("T-11 · Original donor register", "T-11 · Full press receipt",
@@ -58,4 +133,5 @@ def survey_frames():
             "notes": "Procedurally generated visible whole pigment dots and separate detector support.",
         }, synthetic=True)
         frames.append(Frame(register_photo(index), native, scene))
+    frames.extend(screen_frames(when))
     return frames

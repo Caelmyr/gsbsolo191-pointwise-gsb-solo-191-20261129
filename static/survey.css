@@ -124,3 +124,11 @@ dialog label{display:block;margin:9px 0}
 #control-patches{margin:9px 0;display:grid;gap:7px}
 .control-patch-fields{display:grid;gap:5px;grid-template-columns:1fr;min-width:0}
 .control-patch-fields > :is(button,select,input){width:100%}
+.screen-picker{margin:10px 0;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--foam);display:grid;gap:6px}
+.screen-picker h4{font-size:12px;color:var(--ink);margin:0}
+.screen-order-option{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;padding:6px 7px;border:1px solid var(--line);border-radius:4px;background:var(--paper);cursor:pointer}
+.screen-order-option[aria-pressed=true]{border-color:#6b96b5;background:#dfebf7}
+.screen-order-option .order-seq{font-variant-numeric:tabular-nums;font-weight:650}
+.screen-order-option .order-errors{font-size:10px;color:var(--soft)}
+.screen-plate{width:100%;max-width:860px;height:auto;display:block;image-rendering:pixelated;border:1px solid var(--line);border-radius:4px;margin:8px 0;background:#f4f3ec}
+#analysis-screen{max-width:100%}

@@ -25,7 +25,6 @@ from .spot_sheet import contact_sheet, replay_spots
 from .store import BrokenEvidence, MissingRecord, StaleRecord, WorkspaceStore
 from .values import InputError, boolean, integer, mapping, sequence, text_value
 
-
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
@@ -203,12 +202,12 @@ def create_app(data_root=None):
         store.find_workspace(workspace_id)
         data = payload()
         operation = data.get("operation")
-        frames, params, report, arrays = compute(
+        frames, params, report, arrays, artifacts = compute(
             store, workspace_id, operation, data.get("captures"), data.get("params", {})
         )
         save = boolean(data.get("save", False), "Save result")
         if save:
-            result = store.create_result(workspace_id, operation, frames, params, report, arrays)
+            result = store.create_result(workspace_id, operation, frames, params, report, arrays, artifacts)
             return jsonify(result.public()), 201
         return jsonify(operation=operation, report=report, params=params)
 
@@ -273,6 +272,17 @@ def create_app(data_root=None):
             raise InputError("Select a supported evidence layer.")
         plate = graphic(result, store.load_result_arrays(result), settings(), layer)
         return download(plate, "image/png", result.operation + "-plate.png")
+
+    @app.get("/api/results/<result_id>/screen.png")
+    def evidence_screen(result_id):
+        result = store.find_result(result_id)
+        if result.operation not in ("screen-ledger", "screen-repeat"):
+            raise MissingRecord("This finding has no ordered screen plate.")
+        data = store.read_result_artifact(result, "screen.png")
+        response = make_response(data)
+        response.mimetype = "image/png"
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.post("/api/workspaces/<workspace_id>/exchange")
     def exchange_create(workspace_id):

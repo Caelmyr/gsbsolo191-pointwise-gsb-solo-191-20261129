@@ -1,7 +1,7 @@
 "use strict";
 
 const element = id => document.getElementById(id);
-const state = { workspaces: [], captures: [], survey: null, current: null, spots: [], tools: {}, points: [], pixel: null, results: [], active: null, tab: "measure", batch: null };
+const state = { workspaces: [], captures: [], survey: null, current: null, spots: [], tools: {}, points: [], pixel: null, results: [], active: null, tab: "measure", batch: null, screenOrder: null };
 const labels = {
   minimum_cover:"Required coverage", min_coverage:"Required scale support",
   minimum_support:"Required image support", blue_trace_threshold:"Blue trace-cue threshold",
@@ -180,10 +180,14 @@ async function paintView() {
 function resetMarks() {
   state.points = [];
   state.pixel = null;
+  state.screenOrder = null;
   element("clear-marks").disabled = true;
   element("save-spot").disabled = true;
   element("point-reading").textContent = "";
   element("marks-status").textContent = "";
+  element("screen-order-picker").hidden = true;
+  element("screen-order-picker").replaceChildren();
+  element("analysis-screen").hidden = true;
   drawOverlay();
 }
 function drawOverlay() {
@@ -290,6 +294,8 @@ function updateFields() {
     "pigment-row":"Mark two ends of an original pigment row.",
     "paper-ledger":"Mark two corners of the original coating patch.",
     "paper-repeat":"Choose a saved paper patch or mark another area.",
+    "screen-ledger":"Mark the screen window on the three stage samples and mark six same-direction sites once.",
+    "screen-repeat":"Choose the saved ordered screen and mark the six sites on the test-print photo.",
   }[operation()] || instructions[tool.drawing];
   element("parameter-fields").replaceChildren(...Object.entries(tool.defaults).map(([field, value]) => configureField(field,value)));
   element("advanced").value = "";
@@ -304,6 +310,9 @@ function updateFields() {
     "pigment-row":{points:[[116,161],[355,161]],row:161},
     "paper-ledger":{points:[[286,67],[398,97]]},
     "paper-repeat":{points:[[286,67],[398,97]]},
+    "screen-ledger":{points:[[70,60],[396,236]],
+      "screen_sites":[[150,104],[233,104],[316,104],[150,188],[233,188],[316,188]]},
+    "screen-repeat":{query_first:1,query_second:5},
   };
   element("advanced").placeholder = JSON.stringify(examples[operation()] || {});
   configureControlPatches(state.current?.measurement.synthetic && examples[operation()]);
@@ -355,6 +364,8 @@ const savedInput = {
     readout:guide => guide.worksheet_label + " · " + guide.original_donor_dots.join(" / ")},
   "paper-repeat": {source:"paper-ledger", parameter:"paper_finding", label:"Saved transfer paper",
     readout:guide => guide.bounds_xyxy.join(", ")},
+  "screen-repeat": {source:"screen-ledger", parameter:"screen_finding", label:"Saved ordered screen",
+    readout:guide => guide.worksheet_label + " · order " + guide.saved_order.join("→")},
 };
 
 function updateSavedOriginalField() {
@@ -421,6 +432,9 @@ function inputForMeasurement(save) {
       if (!original) throw new Error("Choose a saved result with its original input.");
       captures.push(original);
     }
+  }
+  if (operation() === "screen-ledger" && state.screenOrder) {
+    params.selected_order = state.screenOrder;
   }
   if (captures.length < tool.minimum) throw new Error("Select at least " + tool.minimum + " captures.");
   return { operation:operation(), captures, params, save };
@@ -499,6 +513,8 @@ async function measure(save) {
     element("analysis-title").textContent = report.title;
     metrics(element("analysis-stats"), report.statistics);
     reportData(element("analysis-details"), report);
+    renderScreenOrderPicker(report);
+    element("analysis-screen").hidden = true;
     notice(save ? "Finding saved." : "Measurement complete.");
     if (save) {
       await listFindings();
@@ -507,6 +523,41 @@ async function measure(save) {
     }
   } finally {
     element("save").disabled = element("preview").disabled = !state.current;
+  }
+}
+function renderScreenOrderPicker(report) {
+  const box = element("screen-order-picker");
+  box.replaceChildren();
+  if (operation() !== "screen-ledger" || !Array.isArray(report.best_orders)) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const heading = make("h4", report.best_orders.length > 1
+    ? report.best_orders.length + " minimum-error orders share the same error count · pick the actual screen to save"
+    : "One minimum-error order fits the original cells");
+  box.append(heading);
+  if (state.screenOrder === null || !report.best_orders.some(c => c.order.join() === state.screenOrder.join())) {
+    state.screenOrder = report.selected_order.order;
+  }
+  for (const candidate of report.best_orders) {
+    const option = make("div", undefined, "screen-order-option");
+    option.setAttribute("role", "button");
+    option.tabIndex = 0;
+    option.setAttribute("aria-pressed", String(candidate.order.join() === state.screenOrder.join()));
+    const seq = make("span", "Inking order: " + candidate.order.map((site, i) => `${i + 1}→site${site}`).join("  "), "order-seq");
+    const errors = make("span",
+      `early highlight whites: ${candidate.highlight_paper_white_printed_early} · missing midtone dots: ${candidate.midtone_solid_dots_missing}`,
+      "order-errors");
+    option.append(seq, errors);
+    const choose = () => {
+      state.screenOrder = candidate.order;
+      renderScreenOrderPicker(report);
+      notice("Selected inking order " + candidate.order.join(" → "));
+    };
+    option.addEventListener("click", choose);
+    option.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); choose(); } });
+    box.append(option);
   }
 }
 function showTab(key) {
@@ -553,6 +604,14 @@ async function showFinding(id) {
   element("table-choice").replaceChildren(...data.tables.map(table => option(table,itemLabel(table))));
   element("eligible").textContent = data.review.eligibility.reason;
   element("verify-result").disabled = !data.review.eligibility.eligible;
+  const screenImg = element("saved-screen");
+  if (["screen-ledger", "screen-repeat"].includes(data.operation)) {
+    screenImg.src = resURL(data.id, "screen.png");
+    screenImg.hidden = false;
+  } else {
+    screenImg.hidden = true;
+    screenImg.removeAttribute("src");
+  }
   element("status-history").replaceChildren(...data.review.history.map(row => make("p",row.status + " · " + row.reviewer + " · " + longDate(row.recorded_at) + (row.note ? " · " + row.note : ""))));
   metrics(element("saved-stats"), data.report.statistics);
   reportData(element("saved-data"), data.report);

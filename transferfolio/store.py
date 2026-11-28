@@ -407,14 +407,19 @@ class WorkspaceStore:
             raise MissingRecord("The result no longer exists.")
         return _from_result(row)
 
-    def create_result(self, workspace_id, operation, handles, params, report, arrays):
+    def create_result(self, workspace_id, operation, handles, params, report, arrays, artifacts=None):
         key = record_id(workspace_id, "survey")
         captures = [handle.id for handle in handles]
         source = [handle.binding() for handle in handles]
         data = pack_arrays(arrays)
         array_hash = self.blobs.put(data, RESULT_BLOB_LIMIT)
-        fingerprint = reference_hash(operation, source, params, report, array_hash)
-        work = (uuid4().hex, key, operation, json_text(captures), json_text(params), json_text(report),
+        stored_params = dict(params)
+        if artifacts:
+            stored_params["_artifacts"] = {
+                name: self.blobs.put(blob, RESULT_BLOB_LIMIT) for name, blob in artifacts.items()
+            }
+        fingerprint = reference_hash(operation, source, stored_params, report, array_hash)
+        work = (uuid4().hex, key, operation, json_text(captures), json_text(stored_params), json_text(report),
                 array_hash, now_iso(), json_text(source), fingerprint)
         with self.transaction() as conn:
             count = conn.execute("SELECT count(*) FROM result WHERE workspace_id=?", (key,)).fetchone()[0]
@@ -422,6 +427,12 @@ class WorkspaceStore:
                 raise InputError("This survey has reached its saved result limit.")
             conn.execute("INSERT INTO result VALUES (?,?,?,?,?,?,?,?,?,?)", work)
         return self.find_result(work[0])
+
+    def read_result_artifact(self, result, name):
+        digest = result.params.get("_artifacts", {}).get(name)
+        if not isinstance(digest, str):
+            raise MissingRecord("This finding has no saved screen plate.")
+        return self.blobs.read(digest, RESULT_BLOB_LIMIT)
 
     def load_result_arrays(self, result):
         data = self.blobs.read(result.array_hash, RESULT_BLOB_LIMIT)
