@@ -17,6 +17,9 @@ const labels = {
   footprint_px:"Search footprint (px)", minimum_pixels:"Minimum pixels", reference_area_mm2:"Known area (mm²)",
   magenta_floor:"Copper tone colour cue", cyan_floor:"Cyan contrast", threshold_margin:"Cue ambiguity",
   minimum_clearance_mm:"Minimum image margin (mm)", maximum_blue_trace_cue:"Maximum blue trace cue",
+  first_cell_x:"First cell centre x (px)", first_cell_y:"First cell centre y (px)",
+  pitch_x:"Horizontal grid pitch (px)", pitch_y:"Vertical grid pitch (px)",
+  red_gap:"Original red-dot channel gap", observed_piece_count:"Workshop counted pieces",
 };
 const palettes = {
   relief:"linear-gradient(90deg,#1a2632,#315856,#769071,#d2bd83,#fcf0ca)",
@@ -290,6 +293,8 @@ function updateFields() {
     "pigment-row":"Mark two ends of an original pigment row.",
     "paper-ledger":"Mark two corners of the original coating patch.",
     "paper-repeat":"Choose a saved paper patch or mark another area.",
+    "paper-cutting":"Set the first-cell centre, both pitches and the customer-marked adjacent pairs in advanced JSON.",
+    "paper-repeat-cut":"Choose the saved cutting order, then enter the independently counted pieces.",
   }[operation()] || instructions[tool.drawing];
   element("parameter-fields").replaceChildren(...Object.entries(tool.defaults).map(([field, value]) => configureField(field,value)));
   element("advanced").value = "";
@@ -304,6 +309,8 @@ function updateFields() {
     "pigment-row":{points:[[116,161],[355,161]],row:161},
     "paper-ledger":{points:[[286,67],[398,97]]},
     "paper-repeat":{points:[[286,67],[398,97]]},
+    "paper-cutting":{marked_pairs:[["A1","B1"],["C1","C2"],["A2","A3"],["B3","C3"]]},
+    "paper-repeat-cut":{observed_piece_count:6},
   };
   element("advanced").placeholder = JSON.stringify(examples[operation()] || {});
   configureControlPatches(state.current?.measurement.synthetic && examples[operation()]);
@@ -355,6 +362,8 @@ const savedInput = {
     readout:guide => guide.worksheet_label + " · " + guide.original_donor_dots.join(" / ")},
   "paper-repeat": {source:"paper-ledger", parameter:"paper_finding", label:"Saved transfer paper",
     readout:guide => guide.bounds_xyxy.join(", ")},
+  "paper-repeat-cut": {source:"paper-cutting", parameter:"cut_finding", label:"Saved cutting order",
+    readout:guide => "kept " + guide.adopted_kept_pairs.length + " pair(s) · " + guide.adopted_mats_used + " mat(s)"},
 };
 
 function updateSavedOriginalField() {
@@ -459,6 +468,72 @@ function profileChart(item) {
   draw.stroke();
   return canvas;
 }
+function cuttingBlock(report) {
+  if (!report.adopted_plan) return null;
+  const block = make("details", undefined, "data-block");
+  block.open = true;
+  block.append(make("summary", "Adopted cutting order · " + report.adopted_plan.mats_used +
+    " mat(s) · " + report.adopted_plan.kept_pairs.length + " pair(s) kept"));
+  const table = make("table");
+  const head = make("tr");
+  head.append(...["#", "Type", "Held piece", "Severes", "Produces", "Mat", "Blade path (x,y)"].map(t => make("th", t)));
+  table.append(head);
+  report.adopted_plan.cuts.forEach((cut, i) => {
+    const tr = make("tr");
+    tr.append(
+      make("td", String(i + 1)),
+      make("td", cut.kind),
+      make("td", cut.piece_cells.join(" ")),
+      make("td", cut.severed_edges.map(e => e.edge.join("-")).join(", ")),
+      make("td", cut.produces.map(group => group.join("+")).join("  |  ")),
+      make("td", String(cut.mat_used)),
+      make("td", cut.blade_path_xy.map(point => point.join(",")).join("  →  ")),
+    );
+    table.append(tr);
+  });
+  block.append(table);
+  if (report.alternative_plans?.length) {
+    const note = make("p", "Equivalent orders use the same mat count and keep the same number of pairs, " +
+      "but preserve different original pairs — choose one before saving.");
+    const list = make("table");
+    const lh = make("tr");
+    lh.append(...["Kept pairs", "Split pairs", "Cuts", "Mats"].map(t => make("th", t)));
+    list.append(lh);
+    report.alternative_plans.forEach(plan => {
+      const tr = make("tr");
+      tr.append(make("td", plan.kept_pairs.map(p => p.join("-")).join(", ")),
+                make("td", plan.split_pairs.map(p => p.join("-")).join(", ")),
+                make("td", String(plan.cut_count)), make("td", String(plan.mats_used)));
+      list.append(tr);
+    });
+    block.append(note, list);
+  }
+  return block;
+}
+function verificationBlock(report) {
+  if (!report.pair_results || !report.decision) return null;
+  const block = make("details", undefined, "data-block");
+  block.open = true;
+  block.append(make("summary", "Return verification · " + report.decision.status.toUpperCase()));
+  block.append(make("p", report.decision.reason));
+  const table = make("table");
+  const head = make("tr");
+  head.append(...["Promised pair", "Promised kept", "Observed on return"].map(t => make("th", t)));
+  table.append(head);
+  report.pair_results.forEach(row => {
+    const tr = make("tr");
+    tr.append(make("td", row.pair.join("-")),
+              make("td", row.promised_kept ? "yes" : "no"),
+              make("td", row.observed));
+    table.append(tr);
+  });
+  block.append(table);
+  const stats = report.statistics || {};
+  block.append(make("p", `Measured pieces ${stats.measured_piece_count} · workshop count ` +
+    `${stats.observed_piece_count} · readable edges ${stats.readable_edges}/${stats.internal_edges} · ` +
+    `covered ${stats.covered_edges} · cut set feasible with adopted mats: ${stats.cut_set_executable_with_adopted_mats}`));
+  return block;
+}
 function reportData(target, report) {
   const result = [];
   if (report.legend) result.push(make("p",report.legend));
@@ -467,8 +542,14 @@ function reportData(target, report) {
     const profile = profileChart(report.profile);
     if (profile) result.push(profile);
   }
+  const cutting = cuttingBlock(report);
+  if (cutting) result.push(cutting);
+  const verification = verificationBlock(report);
+  if (verification) result.push(verification);
   for (const [key, rows] of Object.entries(report)) {
-    if (key === "captures" || !Array.isArray(rows) || !rows.length || Array.isArray(rows[0]) || typeof rows[0] !== "object") continue;
+    if (key === "captures" || key === "all_plans" || key === "alternative_plans" || key === "adopted_plan"
+        || key === "guidance" || key === "pair_results"
+        || !Array.isArray(rows) || !rows.length || Array.isArray(rows[0]) || typeof rows[0] !== "object") continue;
     const detail = make("details",undefined,"data-block");
     const summary = make("summary",itemLabel(key) + " · " + rows.length);
     const content = make("div",undefined,"table-scroll");
@@ -568,6 +649,10 @@ function updateEvidenceLinks() {
   element("download-plate").href = resURL(id,"plate.png") + "?" + settings(selected);
   element("download-grid").href = resURL(id,"grid.csv");
   element("download-table").href = resURL(id,"table.csv") + "?" + settings({name:element("table-choice").value});
+  const cuttingLink = element("download-cutting-plan");
+  const isCutting = state.active.operation === "paper-cutting";
+  cuttingLink.hidden = !isCutting;
+  if (isCutting) cuttingLink.href = resURL(id,"cutting-plan.png");
 }
 async function review(status) {
   const data = state.active;

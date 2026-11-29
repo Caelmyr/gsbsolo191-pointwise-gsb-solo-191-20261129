@@ -10,6 +10,7 @@ from flask import Flask, g, jsonify, make_response, request, send_file
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from .archive import create_exchange, public_check, verify_exchange
+from . import cutting
 from .demo import TRAINING_LABEL, TRAINING_SOURCE, survey_frames
 from .export import capture_uploads, encoded_csv, fields_for, graphic, grid_csv
 from .frame import Scene, from_upload
@@ -273,6 +274,16 @@ def create_app(data_root=None):
             raise InputError("Select a supported evidence layer.")
         plate = graphic(result, store.load_result_arrays(result), settings(), layer)
         return download(plate, "image/png", result.operation + "-plate.png")
+
+    @app.get("/api/results/<result_id>/cutting-plan.png")
+    def cutting_plan_plate(result_id):
+        result = store.find_result(result_id)
+        if result.operation != "paper-cutting":
+            raise MissingRecord("This saved finding is not a cutting order.")
+        handles = store.verify_result_sources(result)
+        frame = store.load_frame(handles[0])
+        data = cutting.draw_saved_plan_png(frame, result.report["guidance"])
+        return download(data, "image/png", "transfer-paper-cutting-plan.png")
 
     @app.post("/api/workspaces/<workspace_id>/exchange")
     def exchange_create(workspace_id):
