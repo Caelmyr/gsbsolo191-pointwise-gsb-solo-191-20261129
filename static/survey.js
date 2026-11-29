@@ -17,6 +17,12 @@ const labels = {
   footprint_px:"Search footprint (px)", minimum_pixels:"Minimum pixels", reference_area_mm2:"Known area (mm²)",
   magenta_floor:"Copper tone colour cue", cyan_floor:"Cyan contrast", threshold_margin:"Cue ambiguity",
   minimum_clearance_mm:"Minimum image margin (mm)", maximum_blue_trace_cue:"Maximum blue trace cue",
+  comb_choice:"Comb alternative", station_pitch_mm:"Comb station pitch (mm)",
+  comb_stations:"Comb stations", registered_stations:"Registered stations", comb_holes:"Comb holes",
+  comb_tapes:"Punchable tapes", patterns_total:"Print patterns", patterns_preserved:"Patterns kept whole",
+  comb_readings:"Count-card readings", consistent_tapes:"Consistent tapes", deliverable_tapes:"Deliverable tapes",
+  comb_verdict:"Comb verdict", comb:"Comb order", comb_alternatives:"Equivalent tapes",
+  comb_check:"Delivery check", comb_tapes:"Compatible tapes",
 };
 const palettes = {
   relief:"linear-gradient(90deg,#1a2632,#315856,#769071,#d2bd83,#fcf0ca)",
@@ -288,8 +294,8 @@ function updateFields() {
     "pigment-ledger":"Mark the original dot register and its contact map.",
     "transfer-receipt":"Open a separate print receipt and select the saved pigment register.",
     "pigment-row":"Mark two ends of an original pigment row.",
-    "paper-ledger":"Mark two corners of the original coating patch.",
-    "paper-repeat":"Choose a saved paper patch or mark another area.",
+    "paper-ledger":"Mark two corners of the original coating patch. Old-comb counts and the station colour register go in Advanced options.",
+    "paper-repeat":"Choose a saved paper patch or comb order, then read the received count cards via Advanced options.",
   }[operation()] || instructions[tool.drawing];
   element("parameter-fields").replaceChildren(...Object.entries(tool.defaults).map(([field, value]) => configureField(field,value)));
   element("advanced").value = "";
@@ -302,8 +308,22 @@ function updateFields() {
     "pigment-ledger":{points:[[70,53],[406,224]],donor_sites:[[[175,90],[176,90]],[[201,90],[202,90]],[[227,90],[228,90]]],receiver_sites:[[[175,186],[176,186]],[[201,186],[202,186]],[[227,186],[228,186]]],contact_sites:[[[175,130],[176,130],[177,130]],[[201,130],[202,130],[203,130]],[[227,130],[228,130],[229,130]]]},
     "transfer-receipt":{},
     "pigment-row":{points:[[116,161],[355,161]],row:161},
-    "paper-ledger":{points:[[286,67],[398,97]]},
-    "paper-repeat":{points:[[286,67],[398,97]]},
+    "paper-ledger":{points:[[286,67],[398,97]],station_pitch_mm:1.0,comb_choice:0,
+      comb_counts:[3,1,1,1,0,0,0,0,0],
+      station_colours:["crimson","crimson","ochre",null,"viridian","viridian","ochre","umber",null]},
+    "paper-repeat":{points:[[286,67],[398,97]],check_comb:[0,4],
+      product_chart:[
+        {station:0,direction:"forward",scale:1.0,count:3},{station:1,direction:"forward",scale:1.0,count:1},
+        {station:2,direction:"forward",scale:1.0,count:1},{station:3,direction:"forward",scale:1.0,count:1},
+        {station:4,direction:"forward",scale:1.0,count:0},{station:5,direction:"forward",scale:1.0,count:0},
+        {station:6,direction:"forward",scale:1.0,count:null},{station:7,direction:"forward",scale:1.0,count:0},
+        {station:8,direction:"forward",scale:1.0,count:0}],
+      check_chart:[
+        {station:0,direction:"forward",scale:1.0,count:1},{station:1,direction:"forward",scale:1.0,count:1},
+        {station:2,direction:"forward",scale:1.0,count:1},{station:3,direction:"forward",scale:1.0,count:0},
+        {station:4,direction:"forward",scale:1.0,count:1},{station:5,direction:"forward",scale:1.0,count:1},
+        {station:6,direction:"forward",scale:1.0,count:0},{station:7,direction:"forward",scale:1.0,count:0},
+        {station:8,direction:"forward",scale:1.0,count:null}]},
   };
   element("advanced").placeholder = JSON.stringify(examples[operation()] || {});
   configureControlPatches(state.current?.measurement.synthetic && examples[operation()]);
@@ -354,7 +374,9 @@ const savedInput = {
   "transfer-receipt": {source:"pigment-ledger", parameter:"transfer_finding", label:"Saved pigment register",
     readout:guide => guide.worksheet_label + " · " + guide.original_donor_dots.join(" / ")},
   "paper-repeat": {source:"paper-ledger", parameter:"paper_finding", label:"Saved transfer paper",
-    readout:guide => guide.bounds_xyxy.join(", ")},
+    readout:guide => guide.comb_order
+      ? "comb " + (guide.comb_order.holes.join("/") || "blank") + " · keeps " + (guide.comb_order.preserved_patterns.join(", ") || "none")
+      : guide.bounds_xyxy.join(", ")},
 };
 
 function updateSavedOriginalField() {

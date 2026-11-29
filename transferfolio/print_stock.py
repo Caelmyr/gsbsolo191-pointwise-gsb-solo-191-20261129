@@ -3,6 +3,7 @@ import numpy as np
 from scipy.ndimage import label
 
 from .colour import luminance_from_frame,rgb_lab
+from .comb import plan_comb,verify_comb
 from .cover import share,summaries
 from .spatial import read_polygon
 from .ink_transfer import box_for,box_members,checked_box,same_grid
@@ -40,7 +41,20 @@ def stock_patch(frame,options,bounds,title,save=False):
 
 
 def paper_ledger(frame,options):
-    return stock_patch(frame,options,box_for(frame,options),"Transfer paper ledger",True)
+    report,arrays=stock_patch(frame,options,box_for(frame,options),"Transfer paper ledger",True)
+    plan=plan_comb(options)
+    if plan is not None:
+        report["comb"]=plan["comb"]
+        report["comb_alternatives"]=plan["alternatives"]
+        report["statistics"].update(plan["statistics"])
+        if plan["order"] is not None:
+            report["guidance"]["comb_order"]=plan["order"]
+        if plan["decision"] is not None:
+            report["decision"]=plan["decision"]
+        report["legend"]+=(" The comb choice lists registered punch layouts that reproduce the photographed"
+                           " old-comb counts; the adopted choice keeps the most whole original prints."
+                           " Preview another comb alternative to view an equivalent tape before saving.")
+    return report,arrays
 
 
 def paper_repeat(frame,options):
@@ -49,7 +63,17 @@ def paper_repeat(frame,options):
         return stock_patch(frame,options,box_for(frame,options),"Transfer paper repeat")
     if guide.get("grid")!=list(frame.shape) or guide.get("orientation")!=frame.metadata.orientation:
         raise InputError("Measure the same original transfer paper grid.")
-    return stock_patch(frame,guide,checked_box(frame,guide.get("bounds_xyxy")),"Transfer paper repeat")
+    report,arrays=stock_patch(frame,guide,checked_box(frame,guide.get("bounds_xyxy")),"Transfer paper repeat")
+    if guide.get("comb_order") is not None:
+        outcome=verify_comb(guide["comb_order"],options)
+        report["comb_check"]=outcome["check"]
+        report["comb_tapes"]=outcome["tapes"]
+        report["statistics"].update(outcome["statistics"])
+        if outcome["decision"] is not None:
+            report["decision"]=outcome["decision"]
+        report["legend"]+=(" The delivery check reads only the received count cards; every tape that explains"
+                           " both cards must reproduce the ordered comb and keep the promised prints.")
+    return report,arrays
 
 
 def paper_bands(frame,options):

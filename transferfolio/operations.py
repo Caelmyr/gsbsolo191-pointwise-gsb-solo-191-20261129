@@ -40,7 +40,7 @@ TOOLS = OrderedDict([
     ("paper-spots", Operation("Native transfer paper marks", "Transfer paper", 1, 1, "polygon", print_stock.paper_spots,
                                {"dark_floor":.23,"minimum_pixels":6}, "selection", "linear light")),
     ("paper-ledger", Operation("Transfer paper ledger", "Transfer paper", 1, 1, "line", print_stock.paper_ledger,
-                                {"paper_light_floor":.48}, "selection", "linear light")),
+                                {"paper_light_floor":.48,"station_pitch_mm":1.0,"comb_choice":0}, "selection", "linear light")),
     ("paper-repeat", Operation("Transfer paper repeat", "Transfer paper", 1, 1, "line", print_stock.paper_repeat,
                                 {"paper_light_floor":.48}, "selection", "linear light")),
     ("paper-bands", Operation("Native transfer paper bands", "Transfer paper", 1, 1, "line", print_stock.paper_bands,
