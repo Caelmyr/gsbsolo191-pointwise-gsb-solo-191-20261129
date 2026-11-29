@@ -12,6 +12,8 @@ const labels = {
   mass_code_zero:"Mass indicator zero", mass_code_step:"Mass code per gram", clip_mass:"Clip weight in grams", green_gap:"Live mark channel margin", plate_light_floor:"Plate light floor", plate_change_limit:"Plate light change", dark_floor:"Dark plate mark limit", band_px:"Plate band depth",
   gap_ceiling:"Dark gap light threshold",
   cell_px:"Section cell size (px)", rim_px:"Optical border width (px)", minimum_light:"Minimum original light",
+  half_code:"Camera half-code quantisation", code_tolerance:"Allowed camera code difference",
+  ratio_resolution:"Coverage grid resolution", worksheet_label:"Work card note",
   descriptor:"Image cue", radius:"Sampling radius (px)", gain_limit:"Maximum channel gain",
   max_conflict:"Maximum luminance difference", delta_light:"Luminance change limit",
   footprint_px:"Search footprint (px)", minimum_pixels:"Minimum pixels", reference_area_mm2:"Known area (mm²)",
@@ -290,6 +292,8 @@ function updateFields() {
     "pigment-row":"Mark two ends of an original pigment row.",
     "paper-ledger":"Mark two corners of the original coating patch.",
     "paper-repeat":"Choose a saved paper patch or mark another area.",
+    "spot-colour-ledger":"Mark the work-card window; order captures standard booth first, then loan booths.",
+    "spot-colour-repeat":"Open the return sheet and pick the saved spot-colour ticket; standard booth first.",
   }[operation()] || instructions[tool.drawing];
   element("parameter-fields").replaceChildren(...Object.entries(tool.defaults).map(([field, value]) => configureField(field,value)));
   element("advanced").value = "";
@@ -304,12 +308,22 @@ function updateFields() {
     "pigment-row":{points:[[116,161],[355,161]],row:161},
     "paper-ledger":{points:[[286,67],[398,97]]},
     "paper-repeat":{points:[[286,67],[398,97]]},
+    "spot-colour-ledger":{
+      points:[[20,20],[339,239]],
+      bounds_xyxy:[20,20,339,239], cell_px:20, half_code:2, code_tolerance:1, ratio_resolution:20,
+      swatch_cells:{
+        paper_white:["60,20","180,20","280,20"], x_solid:["60,60","180,60","280,60"],
+        y_solid:["60,100","180,100","280,100"], overprint:["60,140","180,140","280,140"],
+        legacy:["60,180","180,180","280,180"]},
+      control_cells:["60,220","180,220","280,220"],
+    },
+    "spot-colour-repeat":{},
   };
   element("advanced").placeholder = JSON.stringify(examples[operation()] || {});
   configureControlPatches(state.current?.measurement.synthetic && examples[operation()]);
   const others = state.captures.filter(item => item.id !== state.current?.id);
   const extra = element("other-captures");
-  if (tool.maximum === 2 && !savedInput[operation()]?.pairOriginal) {
+  if (tool.minimum === 2 && tool.maximum === 2 && !savedInput[operation()]?.pairOriginal) {
     const choice = make("select");
     choice.id = "secondary";
     choice.append(option("","Choose a capture"), ...others.map(x => option(x.id,x.measurement.name)));
@@ -318,16 +332,18 @@ function updateFields() {
     extra.replaceChildren(label);
   } else if (tool.maximum > 2) {
     const listing = make("div", undefined, "check-list");
-    for (const item of others) {
+    const checkedCount = Math.max(0, tool.minimum - 1);
+    for (const [index, item] of others.entries()) {
       const label = make("label", item.measurement.name, "check");
       const check = make("input");
       check.value = item.id;
       check.type = "checkbox";
       check.className = "timed-choice";
+      if (index < checkedCount) check.checked = true;
       label.prepend(check);
       listing.append(label);
     }
-    extra.replaceChildren(make("p","Additional captures"), listing);
+    extra.replaceChildren(make("p", tool.minimum > 1 ? `Additional captures (select ${tool.minimum - 1} to ${tool.maximum - 1})` : "Optional additional captures"), listing);
   } else {
     extra.replaceChildren();
   }
@@ -355,6 +371,9 @@ const savedInput = {
     readout:guide => guide.worksheet_label + " · " + guide.original_donor_dots.join(" / ")},
   "paper-repeat": {source:"paper-ledger", parameter:"paper_finding", label:"Saved transfer paper",
     readout:guide => guide.bounds_xyxy.join(", ")},
+  "spot-colour-repeat": {source:"spot-colour-ledger", parameter:"spot_colour_finding", label:"Saved spot-colour ticket",
+    readout:guide => (guide.recommended_ratio ? `fx ${guide.recommended_ratio.fx} / fy ${guide.recommended_ratio.fy} · ` : "")
+      + guide.promised_booths.length + " promised booth(s)"},
 };
 
 function updateSavedOriginalField() {
@@ -621,6 +640,13 @@ click("open-demo",async () => {
   await listSurveys();
   await loadSurvey(survey.id);
   notice("Demo strip ready.");
+});
+click("open-spot-demo",async () => {
+  notice("Opening the spot-colour work cards…");
+  const survey = await fetchJSON("/api/workspaces/spot-demo",json({}));
+  await listSurveys();
+  await loadSurvey(survey.id);
+  notice("Spot-colour demo ready: standard booth first, then the two loan booths.");
 });
 click("new-survey",() => element("survey-dialog").showModal());
 click("upload-capture",() => element("upload-dialog").showModal());

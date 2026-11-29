@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import colour, colour_change, cover, contours, inlets, lineaments, ink_transfer, print_stock, mosaic, patch_grid, native_check, objects, optical_quality, quality, reflectance, registration, render, routes, scale, texture, transects
+from . import colour, colour_change, cover, contours, inlets, lineaments, ink_transfer, print_stock, mosaic, patch_grid, native_check, objects, optical_quality, quality, reflectance, registration, render, routes, scale, spot_colour, texture, transects
 from .store import hash_data, json_text
 from .values import InputError, mapping, record_id, sequence
 
@@ -47,6 +47,10 @@ TOOLS = OrderedDict([
                                {"band_px":10,"paper_light_floor":.48}, "selection", "linear light")),
     ("paper-cells", Operation("Native transfer paper color cells", "Transfer paper", 1, 1, "polygon", print_stock.paper_cells,
                                {"cell_px":14}, "selection", "Lab lightness")),
+    ("spot-colour-ledger", Operation("Transfer paper spot-colour ledger", "Transfer paper", 2, 3, "line", spot_colour.spot_colour_ledger,
+                                      {"cell_px":14,"half_code":2,"code_tolerance":1,"ratio_resolution":32}, "selection", "camera code delta")),
+    ("spot-colour-repeat", Operation("Transfer paper spot-colour repeat", "Transfer paper", 1, 3, "line", spot_colour.spot_colour_repeat,
+                                      {}, "selection", "camera code delta")),
     ("paper-change", Operation("Paired transfer paper change", "Transfer paper", 2, 2, "polygon", print_stock.paper_change,
                                 {"paper_change_limit":.09}, "selection", "linear light difference")),
     ("transect", Operation("Cross-boundary profile", "Inspection scan", 1, 1, "line", transects.transect,

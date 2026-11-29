@@ -11,6 +11,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from .archive import create_exchange, public_check, verify_exchange
 from .demo import TRAINING_LABEL, TRAINING_SOURCE, survey_frames
+from .spot_demo import SPOT_LABEL, SPOT_SOURCE, spot_colour_frames
 from .export import capture_uploads, encoded_csv, fields_for, graphic, grid_csv
 from .frame import Scene, from_upload
 from .fieldreport import field_sheets
@@ -122,6 +123,14 @@ def create_app(data_root=None):
     @app.post("/api/workspaces/demo")
     def demo():
         workspace = store.create_demo(TRAINING_SOURCE, TRAINING_LABEL, "Procedural aperture portraits and actual balance-proof witness photographs", survey_frames())
+        return jsonify(workspace)
+
+    @app.post("/api/workspaces/spot-demo")
+    def spot_demo():
+        workspace = store.create_demo(
+            SPOT_SOURCE, SPOT_LABEL, "Procedural two-ink spot-colour work cards and press return sheets",
+            spot_colour_frames(),
+        )
         return jsonify(workspace)
 
     @app.get("/api/workspaces/<workspace_id>")
